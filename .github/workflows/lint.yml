@@ -1,0 +1,38 @@
+name: Lint
+
+on:
+  pull_request:
+    branches: ["*"]
+
+permissions:
+  contents: read
+
+jobs:
+  hadolint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: hadolint/hadolint-action@06be81baf89a55ffd0e24b8f04a4185738dd3387 # v3.5.0
+        with:
+          dockerfile: Dockerfile
+
+  extensions:
+    name: build and create the extensions
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          load: true
+          tags: epilayer-postgres:test
+      - name: Create the extensions
+        run: |
+          docker run --rm --entrypoint bash epilayer-postgres:test -ec '
+            export PATH=/usr/lib/postgresql/18/bin:$PATH
+            initdb -D /tmp/d -U postgres >/dev/null
+            pg_ctl -D /tmp/d -o "-k /tmp" -l /tmp/l start >/dev/null
+            psql -h /tmp -U postgres -v ON_ERROR_STOP=1 \
+              -c "create extension postgis" -c "create extension hypopg" -c "create extension pg_partman" \
+              -c "create extension vector" -c "select extname, extversion from pg_extension order by 1"'
